@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DataViz AI Assistant</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f7fa; color: #1a1a2e; min-height: 100vh; }
+  header { background: #1a1a2e; color: white; padding: 1.25rem 2rem; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 1.2rem; font-weight: 600; }
+  header span { font-size: 12px; background: #378ADD; padding: 3px 10px; border-radius: 20px; }
+  .container { max-width: 900px; margin: 2rem auto; padding: 0 1.5rem; }
+  .search-box { background: white; border-radius: 12px; padding: 1.5rem; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
+  .search-box label { font-size: 13px; font-weight: 500; color: #555; display: block; margin-bottom: 8px; }
+  .input-row { display: flex; gap: 10px; }
+  .input-row input { flex: 1; padding: 10px 14px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; outline: none; transition: border 0.2s; }
+  .input-row input:focus { border-color: #378ADD; }
+  .input-row button { padding: 10px 20px; background: #1a1a2e; color: white; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; transition: background 0.2s; white-space: nowrap; }
+  .input-row button:hover { background: #378ADD; }
+  .input-row button:disabled { background: #aaa; cursor: not-allowed; }
+  .suggestions { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .suggestions span { font-size: 12px; color: #555; }
+  .chip { font-size: 12px; padding: 4px 12px; border: 1px solid #ddd; border-radius: 20px; cursor: pointer; background: #f5f7fa; transition: all 0.2s; }
+  .chip:hover { background: #1a1a2e; color: white; border-color: #1a1a2e; }
+  .result-box { background: white; border-radius: 12px; padding: 1.5rem; box-shadow: 0 1px 4px rgba(0,0,0,0.08); display: none; }
+  .result-title { font-size: 15px; font-weight: 600; margin-bottom: 1rem; }
+  .sql-block { background: #1a1a2e; color: #7ec8e3; font-family: monospace; font-size: 13px; padding: 12px 16px; border-radius: 8px; margin-bottom: 1.25rem; overflow-x: auto; white-space: pre; }
+  .chart-img { width: 100%; border-radius: 8px; margin-bottom: 1.25rem; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #f5f7fa; padding: 8px 12px; text-align: left; font-weight: 500; border-bottom: 1px solid #eee; }
+  td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; }
+  .error-box { background: #fff5f5; border: 1px solid #fcc; border-radius: 8px; padding: 12px 16px; color: #c0392b; font-size: 14px; display: none; }
+  .loader { text-align: center; padding: 2rem; color: #888; font-size: 14px; display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>DataViz AI Assistant</h1>
+  <span>Powered by LangChain + GPT</span>
+</header>
+
+<div class="container">
+  <div class="search-box">
+    <label>Ask a question about your sales data</label>
+    <div class="input-row">
+      <input type="text" id="question" placeholder="e.g. What is the total revenue by region?" />
+      <button id="askBtn" onclick="askQuestion()">Analyze</button>
+    </div>
+    <div class="suggestions">
+      <span>Try:</span>
+      <div class="chip" onclick="fillQuestion(this)">Total revenue by region</div>
+      <div class="chip" onclick="fillQuestion(this)">Monthly revenue trend</div>
+      <div class="chip" onclick="fillQuestion(this)">Top sales reps by revenue</div>
+      <div class="chip" onclick="fillQuestion(this)">Revenue by customer type</div>
+      <div class="chip" onclick="fillQuestion(this)">Best performing product</div>
+    </div>
+  </div>
+
+  <div class="loader" id="loader">Generating SQL and visualization...</div>
+  <div class="error-box" id="errorBox"></div>
+
+  <div class="result-box" id="resultBox">
+    <div class="result-title" id="resultTitle"></div>
+    <div class="sql-block" id="sqlBlock"></div>
+    <img class="chart-img" id="chartImg" />
+    <div class="table-wrap">
+      <table id="dataTable"></table>
+    </div>
+  </div>
+</div>
+
+<script>
+function fillQuestion(el) {
+  document.getElementById("question").value = el.textContent;
+}
+
+async function askQuestion() {
+  const question = document.getElementById("question").value.trim();
+  if (!question) return;
+
+  const btn = document.getElementById("askBtn");
+  btn.disabled = true;
+  btn.textContent = "Analyzing...";
+  document.getElementById("loader").style.display = "block";
+  document.getElementById("resultBox").style.display = "none";
+  document.getElementById("errorBox").style.display = "none";
+
+  try {
+    const res = await fetch("/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question })
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      document.getElementById("errorBox").textContent = "Error: " + data.error;
+      document.getElementById("errorBox").style.display = "block";
+    } else {
+      document.getElementById("resultTitle").textContent = data.title;
+      document.getElementById("sqlBlock").textContent = data.sql;
+      document.getElementById("chartImg").src = "data:image/png;base64," + data.chart;
+
+      const table = document.getElementById("dataTable");
+      const headerRow = "<tr>" + data.columns.map(c => `<th>${c}</th>`).join("") + "</tr>";
+      const bodyRows = data.rows.map(row =>
+        "<tr>" + data.columns.map(c => `<td>${row[c]}</td>`).join("") + "</tr>"
+      ).join("");
+      table.innerHTML = headerRow + bodyRows;
+
+      document.getElementById("resultBox").style.display = "block";
+    }
+  } catch (err) {
+    document.getElementById("errorBox").textContent = "Something went wrong. Please try again.";
+    document.getElementById("errorBox").style.display = "block";
+  }
+
+  btn.disabled = false;
+  btn.textContent = "Analyze";
+  document.getElementById("loader").style.display = "none";
+}
+
+document.getElementById("question").addEventListener("keydown", function(e) {
+  if (e.key === "Enter") askQuestion();
+});
+</script>
+</body>
+</html>
